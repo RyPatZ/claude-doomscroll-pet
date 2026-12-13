@@ -8,12 +8,15 @@ A small mascot sits on your desktop. Its speech bubble shows what Claude is doin
 
 ## Requirements
 
-- **Windows 10 or 11.** It does not work on Mac.
-- **Claude Code.** Both the terminal version and the VS Code extension work.
-- **Python 3.8 or newer**, from python.org. Tick "Add Python to PATH" when you install it.
+- **Windows 10 or 11**, or **macOS** (beta: not tested on a Mac yet, so please report problems in an issue).
+- **One of these coding agents:**
+  - **Claude Code** (terminal or VS Code extension): full support.
+  - **Codex** (beta): works the same, except it has no "tool failed" moment.
+  - **Gemini CLI** (beta).
+- **Python 3.8 or newer**, from python.org. On Windows, tick "Add Python to PATH" when you install it. On a Mac, use the python.org installer: it includes the Tk the mascot needs.
 - **Google Chrome.**
 
-It only works with Claude Code, because Claude Code's hooks are what drive it.
+Chat websites such as chatgpt.com and claude.ai can't trigger it. The mascot is driven by the agent's hooks.
 
 ## Install (3 steps)
 
@@ -22,11 +25,12 @@ It only works with Claude Code, because Claude Code's hooks are what drive it.
    ```
    python install.py
    ```
-   This does three things:
+   On a Mac, use `python3 install.py`. This does three things:
    - installs the Pillow library the mascot needs
-   - adds the hooks to `~/.claude/settings.json`. Your current settings are backed up to `settings.json.bak-<date>` first, and none of your existing hooks are changed.
-   - adds a `/pet` command
-3. Restart Claude Code. The mascot appears on your desktop.
+   - adds the hooks to every agent it finds: `~/.claude/settings.json` for Claude Code, `~/.codex/hooks.json` for Codex, `~/.gemini/settings.json` for Gemini CLI. Each file is backed up to `<name>.bak-<date>` first, and none of your existing hooks are changed.
+   - adds a `/pet` command to Claude Code
+3. Restart your agent. The mascot appears on your desktop.
+   - **Codex only:** Codex won't run new hooks until you trust them. Open Codex, type `/hooks` and trust the doomscroll hooks.
 
 ## Use
 

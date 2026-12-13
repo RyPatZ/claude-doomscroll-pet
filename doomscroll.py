@@ -4,11 +4,18 @@
 # UserPromptSubmit -> open, Stop -> close, PreToolUse -> tool, PostToolUseFailure -> fail, Notification -> notify,
 # SessionStart -> pet-start. "pet" shows/hides the mascot (the /pet command).
 # Usage: python doomscroll.py open|close|tool|fail|notify|pet|pet-start
-import ctypes, ctypes.wintypes as wt, json, os, subprocess, sys, time
+import ctypes, json, os, signal, subprocess, sys, time
 
-CHROME = next((c for c in (os.path.join(os.environ.get(v, ''), r'Google\Chrome\Application\chrome.exe')
-                           for v in ('ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA')) if os.path.isfile(c)),
-              r'C:\Program Files\Google\Chrome\Application\chrome.exe')   # first Chrome install found
+MAC = sys.platform == 'darwin'   # macOS support is a separate code path; Windows behaviour is unchanged
+if not MAC:
+    import ctypes.wintypes as wt
+
+if MAC:
+    CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+else:
+    CHROME = next((c for c in (os.path.join(os.environ.get(v, ''), r'Google\Chrome\Application\chrome.exe')
+                               for v in ('ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA')) if os.path.isfile(c)),
+                  r'C:\Program Files\Google\Chrome\Application\chrome.exe')   # first Chrome install found
 SITES = {   # name: (url, page language)
     'douyin': ('https://www.douyin.com/?recommend=1&from_nav=1', 'zh-CN,zh'),
     'tiktok': ('https://www.tiktok.com/foryou', 'en-US,en'),
@@ -16,7 +23,23 @@ SITES = {   # name: (url, page language)
     'shorts': ('https://www.youtube.com/shorts', 'en-US,en'),
 }
 ALL = ['douyin', 'tiktok', 'reels']   # "all": three windows side by side
-SCREEN_W, SCREEN_H = ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)  # main screen
+
+
+def mac_screen():   # main screen size in points, from the desktop's bounds (no permission needed)
+    try:
+        out = subprocess.run(['osascript', '-e', 'tell application "Finder" to get bounds of window of desktop'],
+                             capture_output=True, text=True, timeout=5).stdout
+        x0, y0, x1, y1 = (int(v) for v in out.split(','))
+        return x1 - x0, y1 - y0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 1440, 900
+
+
+if MAC:
+    SCREEN_W, SCREEN_H = mac_screen()
+    SCREEN_H -= 25   # menu bar
+else:
+    SCREEN_W, SCREEN_H = ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)  # main screen
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILES = os.path.join(HERE, 'profiles')
 PIDS = os.path.join(PROFILES, 'pids.txt')   # main Chrome process of each open feed window
@@ -28,9 +51,14 @@ VERB = {'zh': {'Read': '看', 'Grep': '搜', 'Glob': '找', 'WebSearch': '搜', 
         'en': {'Read': 'Reading', 'Grep': 'Searching', 'Glob': 'Finding', 'WebSearch': 'Searching', 'WebFetch': 'Reading',
                'Edit': 'Editing', 'Write': 'Writing', 'NotebookEdit': 'Editing', 'Bash': 'Running',
                'PowerShell': 'Running', 'Agent': 'Delegating', 'Skill': 'Using'}}   # per mascot language
+# Other agents' tool names -> the Claude tool with the same job (Codex: apply_patch; Gemini CLI: snake_case tools)
+ALIAS = {'apply_patch': 'Edit', 'shell': 'Bash', 'local_shell': 'Bash', 'exec_command': 'Bash',
+         'read_file': 'Read', 'read_many_files': 'Read', 'list_directory': 'Glob', 'glob': 'Glob',
+         'search_file_content': 'Grep', 'grep': 'Grep', 'write_file': 'Write', 'replace': 'Edit',
+         'run_shell_command': 'Bash', 'web_fetch': 'WebFetch', 'google_web_search': 'WebSearch'}
 REVIEW = {'Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'}
 INFO = {}   # the hook's stdin JSON
-u = ctypes.windll.user32
+u = None if MAC else ctypes.windll.user32
 
 
 def load():
@@ -45,10 +73,22 @@ def save(**kw):
     json.dump(s, open(STATE, 'w', encoding='utf8'))
 
 
+def alive(pid):
+    if MAC:
+        try:
+            os.kill(pid, 0); return True
+        except OSError:
+            return False
+    out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/FO', 'CSV', '/NH'], capture_output=True, text=True)
+    return f'"{pid}"' in out.stdout
+
+
 def running():
     if not os.path.exists(PIDS):
         return []
     pids = [int(p) for p in open(PIDS).read().split()]
+    if MAC:
+        return [p for p in pids if alive(p)]
     alive = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout
     return [p for p in pids if f'"{p}"' in alive]
 
@@ -63,6 +103,8 @@ def set_prefs(profile, langs):   # page language, and no "Translate this page?" 
 
 
 def spawn(args, **kw):
+    if MAC:
+        return subprocess.Popen(args, start_new_session=True, **kw)
     # The VS Code extension kills a hook's child processes when the hook ends (the CLI doesn't), so break away from
     # its job; if the job doesn't allow that, fall back to a plain detached start.
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
@@ -75,7 +117,7 @@ def spawn(args, **kw):
 def open_feeds():
     s, prompt = load(), INFO.get('prompt', '').strip()
     # you just hit Enter there, so that's where to return
-    save(status='working', mode='run', task=prompt.splitlines()[0] if prompt else '', back=u.GetForegroundWindow())
+    save(status='working', mode='run', task=prompt.splitlines()[0] if prompt else '', back=front_window())
     if s.get('feed') == 'off' or running() or prompt.startswith('/pet'):
         return
     names = ALL if s.get('feed', 'all') == 'all' else [s['feed']]
@@ -94,6 +136,8 @@ def open_feeds():
              '--hide-crash-restore-bubble', f'--lang={langs.split(",")[0]}'],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid)
     open(PIDS, 'w').write(' '.join(map(str, pids)))
+    if MAC:   # new Chrome windows come to the front on their own
+        return
     # Windows won't let a background process pull windows to the front, so a detached helper pins them on top
     # once they appear; the hook itself returns straight away.
     spawn([sys.executable, os.path.abspath(__file__), 'raise'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -118,8 +162,24 @@ def raise_feeds():   # pin each feed window always-on-top; gives up after 15 s
         f.write(f"{time.strftime('%m-%d %H:%M:%S')} launched {len(pids)}, pinned {len(done)}, alive {len(running())}\n")
 
 
+def front_window():   # Windows: the foreground window handle; macOS: the frontmost app's bundle id
+    if not MAC:
+        return u.GetForegroundWindow()
+    try:
+        asn = subprocess.run(['lsappinfo', 'front'], capture_output=True, text=True, timeout=3).stdout.strip()
+        out = subprocess.run(['lsappinfo', 'info', '-only', 'bundleid', asn], capture_output=True, text=True,
+                             timeout=3).stdout
+        return out.split('=', 1)[1].strip().strip('"') if '=' in out else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def bring_back(hwnd):   # put the window you prompted from in front again
-    if not hwnd or not u.IsWindow(hwnd):
+    if MAC:
+        if isinstance(hwnd, str) and hwnd and hwnd != '[ NULL ]':
+            subprocess.run(['open', '-b', hwnd], capture_output=True)
+        return
+    if not hwnd or not isinstance(hwnd, int) or not u.IsWindow(hwnd):
         return
     if u.IsIconic(hwnd):
         u.ShowWindow(hwnd, 9)   # SW_RESTORE
@@ -148,6 +208,21 @@ def stop_feeds():   # close any open feed windows; True if there were some
     pids = running()
     if not pids:
         return False
+    if MAC:   # SIGTERM = a normal quit, so Chrome saves its cookies; SIGKILL whatever is left after 3 s
+        for p in pids:
+            try:
+                os.kill(p, signal.SIGTERM)
+            except OSError:
+                pass
+        end = time.time() + 3
+        while time.time() < end and any(alive(p) for p in pids):
+            time.sleep(0.1)
+        for p in pids:
+            try:
+                os.kill(p, signal.SIGKILL)
+            except OSError:
+                pass
+        return True
     # Ask the windows to close first, so Chrome saves its cookies (a hard kill right after logging in loses the
     # login); force-kill (/T: with child processes) whatever is still there after 3 s.
     pid_args = [a for p in pids for a in ('/PID', str(p))]
@@ -164,8 +239,14 @@ def stop_feeds():   # close any open feed windows; True if there were some
 
 def tool():   # PreToolUse: tell the mascot what Claude is doing right now
     name, args = INFO.get('tool_name', ''), INFO.get('tool_input') or {}
-    detail = (os.path.basename(args.get('file_path') or args.get('notebook_path') or '') or args.get('description')
-              or args.get('pattern') or args.get('query') or args.get('url') or args.get('skill') or '')
+    name = ALIAS.get(name, name)
+    if not isinstance(args, dict):
+        args = {}
+    path = args.get('file_path') or args.get('notebook_path') or args.get('absolute_path') or args.get('path') or ''
+    cmd = args.get('command')
+    cmd = ' '.join(cmd) if isinstance(cmd, list) else (cmd or '')
+    detail = (os.path.basename(str(path)) or args.get('description') or args.get('pattern') or args.get('query')
+              or args.get('url') or args.get('skill') or cmd.split('\n')[0][:30] or '')
     verbs = VERB.get(load().get('lang', 'zh'), VERB['zh'])
     save(status='working', mode='review' if name in REVIEW else 'run', task=f"{verbs.get(name, name)} {detail}".strip())
 
@@ -184,16 +265,19 @@ def mascot_pid():
         pid = int(open(MASCOT_PID).read())
     except (OSError, ValueError):
         return None
-    alive = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/FO', 'CSV', '/NH'], capture_output=True, text=True)
-    return pid if f'"{pid}"' in alive.stdout else None
+    return pid if alive(pid) else None
 
 
 def pet(toggle=True):   # show the mascot; with toggle, hide it if it's already up
     pid = mascot_pid()
     if pid and toggle:
-        subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True)
+        if MAC:
+            os.kill(pid, signal.SIGTERM)
+        else:
+            subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True)
     elif not pid:
-        spawn([sys.executable.replace('python.exe', 'pythonw.exe'), os.path.join(HERE, 'mascot.py')])
+        exe = sys.executable if MAC else sys.executable.replace('python.exe', 'pythonw.exe')
+        spawn([exe, os.path.join(HERE, 'mascot.py')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def background_session():   # claude-mem's observer runs its own Claude sessions; their hooks must not touch the feed
@@ -212,3 +296,5 @@ if __name__ == '__main__':
         sys.exit(0)
     {'open': open_feeds, 'close': close_feeds, 'raise': raise_feeds, 'tool': tool, 'fail': fail, 'notify': notify,
      'pet': pet, 'pet-start': lambda: pet(toggle=False)}[cmd]()
+    if cmd == 'close':   # Codex wants JSON on stdout from a Stop hook; an empty object means "carry on" everywhere
+        print('{}')

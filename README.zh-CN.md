@@ -8,10 +8,15 @@
 
 ## 需要什么
 
-- **Windows 10 或 11**（Mac 用不了）
-- **Claude Code**（终端版和 VS Code 插件版都可以）
-- **Python 3.8 或更新的版本**：在 python.org 下载。安装时记得勾选「Add Python to PATH」
+- **Windows 10 / 11**，或者 **macOS**。Mac 版还是测试版，我还没有在 Mac 上实际跑过，遇到问题请在 Issues 里告诉我。
+- **下面任意一个 AI 编程工具：**
+  - **Claude Code**（终端版或 VS Code 插件版）：功能完整
+  - **Codex**（测试版）：效果一样，只是没有「出错了」的提示
+  - **Gemini CLI**（测试版）
+- **Python 3.8 或更新的版本**：在 python.org 下载。Windows 安装时记得勾选「Add Python to PATH」。Mac 也请用 python.org 的安装包，它自带吉祥物需要的 Tk。
 - **Google Chrome**
+
+ChatGPT、Claude 这类聊天网页用不了，因为吉祥物要靠编程工具的 hook 来触发。
 
 ## 安装（3 步）
 
@@ -20,8 +25,12 @@
    ```
    python install.py
    ```
-   它会自动做三件事：装好需要的 Pillow 库；把 hook 加进 `~/.claude/settings.json`（原来的设置会先备份成 `settings.json.bak-日期`，你原有的 hook 一个都不会动）；加一个 `/pet` 命令。
-3. 重启 Claude Code，吉祥物就会出现在桌面上。
+   Mac 上用 `python3 install.py`。它会自动做三件事：
+   - 装好吉祥物需要的 Pillow 库
+   - 找到你装了哪些工具，就把 hook 加到哪里：Claude Code 加进 `~/.claude/settings.json`，Codex 加进 `~/.codex/hooks.json`，Gemini CLI 加进 `~/.gemini/settings.json`。每个文件改之前都会先备份成 `原文件名.bak-日期`，你原有的 hook 一个都不会动
+   - 给 Claude Code 加一个 `/pet` 命令
+3. 重启你用的 AI 工具，吉祥物就会出现在桌面上。
+   - **只有 Codex 要多做一步：**Codex 不会自动运行新加的 hook，要你先确认。打开 Codex，输入 `/hooks`，把 doomscroll 相关的 hook 设为信任。
 
 ## 怎么用
 

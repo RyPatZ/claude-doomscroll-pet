@@ -7,7 +7,7 @@ from PIL import Image, ImageTk
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, 'state.json')   # shared with doomscroll.py
 sys.path.insert(0, HERE)
-from doomscroll import MASCOT_PID, bring_back, stop_feeds
+from doomscroll import MAC, MASCOT_PID, bring_back, stop_feeds
 # Sprite pets: pets/<id>/pet.json + spritesheet.webp, 8 cols x 9 rows of 192x208 frames, one action per row.
 # The rows are Codex's states; row per mood (frames per second).
 PETS = {os.path.basename(os.path.dirname(p)): json.load(open(p, encoding='utf8'))
@@ -60,14 +60,20 @@ def save(**kw):
 root = tk.Tk()
 root.overrideredirect(True)
 root.attributes('-topmost', True)
-root.config(bg=KEY)
-root.attributes('-transparentcolor', KEY)
+if MAC:   # macOS Tk has real per-pixel transparency instead of a key colour
+    KEY = 'systemTransparent'
+    root.attributes('-transparent', True)
+    root.config(bg=KEY)
+else:
+    root.config(bg=KEY)
+    root.attributes('-transparentcolor', KEY)
 x0, y0 = load().get('pos', (root.winfo_screenwidth() - W - 40, root.winfo_screenheight() - H - 80))
 root.geometry(f'{W}x{H}+{x0}+{y0}')
 c = tk.Canvas(root, width=W, height=H, bg=KEY, highlightthickness=0)
 c.pack()
-font_b = ('Microsoft YaHei UI', 11, 'bold')
-font_s = ('Microsoft YaHei UI', 9, 'bold')
+FONT = 'PingFang SC' if MAC else 'Microsoft YaHei UI'
+font_b = (FONT, 13 if MAC else 11, 'bold')
+font_s = (FONT, 11 if MAC else 9, 'bold')
 
 
 def bubble(text):
@@ -88,6 +94,8 @@ def sprite_frames(pet, mood):
             im = sheet.crop((col * FW, row * FH, col * FW + FW, row * FH + FH)).resize((SW, SH), Image.LANCZOS)
             if not im.getchannel('A').getbbox():
                 break
+            if MAC:   # real alpha: keep the soft edges as they are
+                out.append(ImageTk.PhotoImage(im)); continue
             # The window only has on/off transparency: drop faint pixels and blend soft edges onto dark ink, so
             # the outline doesn't pick up a pink fringe from the see-through colour.
             a = im.getchannel('A').point(lambda v: 255 if v >= 40 else 0)
@@ -188,7 +196,7 @@ def pick_feed(k):
         threading.Thread(target=stop_feeds, daemon=True).start()
 
 
-MFONT = ('Microsoft YaHei UI', 11)
+MFONT = (FONT, 13 if MAC else 11)
 menu, pets, langs = (tk.Menu(root, tearoff=0, font=MFONT) for _ in range(3))
 choice, pet_choice, lang_choice = tk.StringVar(), tk.StringVar(), tk.StringVar()
 
@@ -246,6 +254,7 @@ c.bind('<ButtonPress-1>', press)
 c.bind('<B1-Motion>', motion)
 c.bind('<ButtonRelease-1>', release)
 c.bind('<ButtonRelease-3>', popup)
+c.bind('<ButtonRelease-2>', popup)   # right click on macOS
 c.bind('<Enter>', lambda e: wave.update(until=time.time() + 1.5, hello=False))
 open(MASCOT_PID, 'w').write(str(os.getpid()))
 draw()

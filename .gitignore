@@ -1,0 +1,5 @@
+profiles/
+state.json
+mascot.pid
+feed.log
+__pycache__/

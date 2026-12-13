@@ -29,15 +29,35 @@
   - 切换中英文
   - 回到 Claude 窗口
 - **拖动**吉祥物可以换它的位置。
-- 想换别的角色：把 Codex 宠物格式的角色（一个文件夹，里面是 `pet.json` 和 `spritesheet.webp`，8×9 帧，每帧 192×208）放进 `pets/`，重启吉祥物，就能在「换角色」里选到。
+- 自带 4 个角色：旺财、Claude 小螃蟹、deepseek 酱、蜡笔小新。想要更多角色，看下面的「从 Petdex 导入角色」。
 - 在 Claude 里输入 `/pet` 可以收起或显示吉祥物。
 - **第一次用每个平台时要登录一次。**先在吉祥物菜单里选好平台，然后发一句话给 Claude，等视频窗口弹出来，在里面扫码或输入账号登录。之后会一直保持登录。这些登录信息只保存在你这个文件夹的 `profiles` 里。
+
+## 从 Petdex 导入角色
+
+[Petdex](https://petdex.dev/) 上有几千个 Codex 桌宠，都能直接导进来用。自带的 4 个角色也是从那里来的。
+
+1. 在 Petdex 上把喜欢的角色下载下来，会得到一个 zip。用 `npx petdex install <角色名>` 装到 Codex 的也可以，见第 3 步。
+2. 在这个文件夹里运行，把路径换成你的 zip：
+   ```
+   python install.py import C:\Users\你\Downloads\boba.zip
+   ```
+   zip 里的文件直接在最外层、或者外面多套了一层文件夹，都能识别；`spritesheet.webp` 和 `.png` 两种格式也都支持。
+3. 如果是用 `npx petdex install` 装到 Codex 的角色，运行下面这条，就会把 `~/.codex/pets` 里的角色全部导进来：
+   ```
+   python install.py import codex
+   ```
+4. 在 Claude 里输入两次 `/pet`，让吉祥物重启。然后点吉祥物 →「换角色」，就能选到新角色了。
 
 ## 小提示
 
 - 视频窗口会挡住屏幕。Claude 需要你确认权限时，窗口会自动收起，吉祥物也会提醒你。
 - 如果你按 Esc 打断了 Claude，视频窗口可能会留在屏幕上不关。这时在文件夹里运行 `python doomscroll.py close` 就能关掉。
 - 想换回正常工作模式，在菜单里选「不刷」就行。
+
+## 致谢
+
+所有角色都来自 [Petdex](https://petdex.dev/)，是社区用户提交的开源 Codex 桌宠，版权归各自的作者。Petdex 上注明了，这些是用户投稿的同人作品，Petdex 本身不主张任何原作 IP 的权利。如果你是某个角色的作者，不希望它出现在这里，开个 issue 告诉我，我会删掉。
 
 ## 卸载
 
@@ -56,6 +76,10 @@ A desktop mascot for **Claude Code on Windows**. When you send Claude a prompt, 
 
 **Install:** download this repo, put it somewhere permanent, run `python install.py`, then restart Claude Code. It merges hooks into `~/.claude/settings.json`; your existing settings are backed up and left alone. It also adds a `/pet` command.
 
+**Add more pets:** grab any pet from [Petdex](https://petdex.dev/) and run `python install.py import path\to\pet.zip`. Pets installed into Codex with `npx petdex install <slug>` can be imported with `python install.py import codex`. Then type `/pet` twice and pick the pet from the Character menu.
+
 **Uninstall:** `python install.py uninstall`.
+
+**Credits:** the bundled pets come from [Petdex](https://petdex.dev/), user-submitted open-source Codex pets. Rights belong to their creators. Open an issue if you'd like one removed.
 
 Works with Claude Code only: it is driven by Claude Code hooks.
